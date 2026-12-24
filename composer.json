@@ -1,0 +1,37 @@
+{
+    "name": "formrelay/sdk",
+    "description": "Create and manage FormRelay forms from your own PHP app, read submissions, and open encrypted ones.",
+    "keywords": ["formrelay", "forms", "submissions", "end-to-end encryption"],
+    "homepage": "https://formrelay.app/docs",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "ext-openssl": "*",
+        "php-http/discovery": "^1.17",
+        "psr/http-client": "^1.0",
+        "psr/http-client-implementation": "*",
+        "psr/http-factory": "^1.0",
+        "psr/http-factory-implementation": "*",
+        "web-token/jwt-library": "^4.0"
+    },
+    "require-dev": {
+        "nyholm/psr7": "^1.8",
+        "pestphp/pest": "^3.0 || ^4.0 || ^5.0",
+        "phpstan/phpstan": "^2.1",
+        "laravel/pint": "^1.20",
+        "symfony/http-client": "^7.0 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FormRelay\\": "src/"
+        }
+    },
+    "bin": ["bin/formrelay-key"],
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": false
+        },
+        "sort-packages": true
+    }
+}

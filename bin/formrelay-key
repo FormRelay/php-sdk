@@ -1,0 +1,19 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use FormRelay\AppKey;
+
+require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
+
+$key = AppKey::generate();
+
+echo <<<TEXT
+Private key. Keep it secret, for example in FORMRELAY_APP_KEY:
+{$key->toString()}
+
+Public key. Paste it in FormRelay under Settings, Encryption, "Connect an app":
+{$key->publicKey()}
+
+TEXT;
