@@ -29,7 +29,6 @@ function block(mixed $content, array $header = []): string
 {
     $key = new JWK(vectors()['form_key']['public']);
     $jwe = (new JWEBuilder(new AlgorithmManager([new ECDHES, new A256GCM])))
-        ->create()
         ->withPayload(json_encode($content, JSON_THROW_ON_ERROR))
         ->withSharedProtectedHeader([
             'alg' => 'ECDH-ES', 'enc' => 'A256GCM', 'typ' => 'formrelay-submission+jwe',
@@ -54,9 +53,16 @@ it('opens what the JavaScript package locked', function () {
 it('makes a key that survives being stored, and shows only its public half', function () {
     $key = AppKey::generate();
 
-    expect(AppKey::fromString($key->toString()))->toEqual($key)
+    expect(AppKey::fromString($key->toString())->toString())->toBe($key->toString())
         ->and(json_decode($key->publicKey(), true))->toHaveKeys(['kty', 'crv', 'x', 'y'])->not->toHaveKey('d')
         ->and(AppKey::generate()->id())->not->toBe($key->id());
+});
+
+it('keeps the private key out of dumps and queued jobs', function () {
+    $secret = vectors()['app_key']['private']['d'];
+
+    expect(print_r(appKey(), true) . var_export(appKey(), true))->not->toContain($secret)
+        ->and(fn () => serialize(appKey()))->toThrow(Exception::class);
 });
 
 it('refuses what is not a private key', function (string $key) {
@@ -65,6 +71,7 @@ it('refuses what is not a private key', function (string $key) {
     'nothing' => '',
     'a public key' => fn () => Base64UrlSafe::encodeUnpadded(appKey()->publicKey()),
     'something else' => 'bnVsbA',
+    'a number that is too short' => fn () => Base64UrlSafe::encodeUnpadded(json_encode([...vectors()['app_key']['private'], 'd' => 'AQAB'], JSON_THROW_ON_ERROR)),
 ])->throws(InvalidArgumentException::class, 'This is not the private key of an app.');
 
 it('says so when the app was not given the key', function () {
@@ -106,6 +113,16 @@ it('refuses contents of a later version', function () {
     open(block(['v' => 2, 'fields' => []]));
 })->throws(UnreadableSubmissionException::class, 'later version');
 
-it('refuses what is not a block', function () {
-    open('nonsense');
-})->throws(UnreadableSubmissionException::class);
+it('refuses a block that names another key than the one it is locked with', function () {
+    appKey()->open(
+        ['form_id' => vectors()['form'], 'encrypted_payload' => block(['v' => 1, 'fields' => []], ['kid' => 'another'])],
+        [['kid' => 'another'] + vectors()['form_key_copy']],
+    );
+})->throws(UnreadableSubmissionException::class, 'not for this form');
+
+it('refuses what is not a block', function (string $block) {
+    open($block);
+})->with([
+    'text' => 'nonsense',
+    'one with a key ID that is not text' => fn () => block([], ['kid' => ['a']]),
+])->throws(UnreadableSubmissionException::class);

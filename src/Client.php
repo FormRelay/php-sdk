@@ -13,6 +13,7 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use SensitiveParameter;
+use SensitiveParameterValue;
 
 /**
  * The FormRelay API, with a personal access token. Answers are the arrays of
@@ -30,14 +31,26 @@ use SensitiveParameter;
  */
 final readonly class Client
 {
+    /** Kept out of dumps and serialized objects. */
+    private SensitiveParameterValue $token;
+
     /**
      * @param  ClientInterface&RequestFactoryInterface&StreamFactoryInterface  $http  Such as Symfony's Psr18Client. Found by itself when you leave it out.
      */
     public function __construct(
-        #[SensitiveParameter] private string $token,
+        #[SensitiveParameter] string $token,
         private ClientInterface&RequestFactoryInterface&StreamFactoryInterface $http = new Psr18Client,
         private string $url = 'https://formrelay.app',
-    ) {}
+    ) {
+        $token = trim($token);
+
+        // An HTTP client would refuse it too, but can quote it in the message.
+        if (preg_match('/^[\x21-\x7e]+$/D', $token) !== 1) {
+            throw new InvalidArgumentException('This is not a personal access token of FormRelay.');
+        }
+
+        $this->token = new SensitiveParameterValue($token);
+    }
 
     /**
      * The teams that the token's user is in.
@@ -92,12 +105,15 @@ final readonly class Client
      * The whole list, in order: a field that you leave out is deleted. The
      * same list twice changes nothing.
      *
+     * Look at `orphaned_destinations`: the notifications with a condition on a
+     * field that is gone. They never send until someone changes them.
+     *
      * @param  list<Field>  $fields
-     * @return Form
+     * @return array{data: Form, meta: array{orphaned_destinations: list<string>}}
      */
     public function replaceFields(string $form, array $fields): array
     {
-        return $this->request('PUT', 'forms/' . self::id($form) . '/fields', ['fields' => $fields])['data'];
+        return $this->request('PUT', 'forms/' . self::id($form) . '/fields', ['fields' => $fields]);
     }
 
     /**
@@ -174,9 +190,9 @@ final readonly class Client
         });
 
         $request = $this->http
-            ->createRequest($method, rtrim($this->url, '/') . "/api/v1/{$path}" . ($query === [] ? '' : '?' . http_build_query($query)))
+            ->createRequest($method, rtrim($this->url, '/') . "/api/v1/{$path}" . ($query === [] ? '' : '?' . http_build_query($query, arg_separator: '&')))
             ->withHeader('Accept', 'application/json')
-            ->withHeader('Authorization', "Bearer {$this->token}")
+            ->withHeader('Authorization', 'Bearer ' . $this->token->getValue())
             ->withHeader('User-Agent', 'formrelay-php/' . InstalledVersions::getPrettyVersion('formrelay/sdk'));
 
         if ($body !== null) {

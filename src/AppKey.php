@@ -14,6 +14,7 @@ use Jose\Component\Encryption\JWEDecrypter;
 use Jose\Component\Encryption\Serializer\CompactSerializer;
 use Jose\Component\KeyManagement\JWKFactory;
 use SensitiveParameter;
+use SensitiveParameterValue;
 use Throwable;
 
 /**
@@ -22,11 +23,17 @@ use Throwable;
  *
  * Whoever has it and the submissions can read them. When people read them in
  * their browser, give each browser a key with `@formrelay/core/encryption`
- * instead, so that your server can't.
+ * instead, so that your server never holds one.
  */
 final readonly class AppKey
 {
-    private function __construct(private JWK $key) {}
+    /** Kept out of dumps and serialized objects. */
+    private SensitiveParameterValue $key;
+
+    private function __construct(#[SensitiveParameter] JWK $key)
+    {
+        $this->key = new SensitiveParameterValue($key);
+    }
 
     public static function generate(): self
     {
@@ -51,7 +58,7 @@ final readonly class AppKey
      */
     public function toString(): string
     {
-        return Base64UrlSafe::encodeUnpadded(json_encode($this->key, JSON_THROW_ON_ERROR));
+        return Base64UrlSafe::encodeUnpadded(json_encode($this->jwk(), JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -59,7 +66,7 @@ final readonly class AppKey
      */
     public function publicKey(): string
     {
-        return json_encode($this->key->toPublic(), JSON_THROW_ON_ERROR);
+        return json_encode($this->jwk()->toPublic(), JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -67,7 +74,7 @@ final readonly class AppKey
      */
     public function id(): string
     {
-        return $this->key->thumbprint('sha256');
+        return $this->jwk()->thumbprint('sha256');
     }
 
     /**
@@ -92,11 +99,15 @@ final readonly class AppKey
             throw new UnreadableSubmissionException($e->getMessage());
         }
 
+        if (! is_string($kid)) {
+            throw new UnreadableSubmissionException('It does not say which key it is locked with.');
+        }
+
         $locked = array_column($formKeys, 'wrapped_key', 'kid')[$kid] ?? throw new MissingKeyException;
 
         try {
-            $formKey = self::fromJwk(self::unlock($locked, $this->key, 'formrelay-key+jwe', $form));
-            $content = self::unlock($block, $formKey->key, 'formrelay-submission+jwe', $form);
+            $formKey = self::fromJwk(self::unlock($locked, $this->jwk(), 'formrelay-key+jwe', $form));
+            $content = self::unlock($block, $formKey->jwk(), 'formrelay-submission+jwe', $form);
         } catch (Throwable $e) {
             // Without the cause: its stack trace can hold what was submitted.
             throw new UnreadableSubmissionException($e->getMessage());
@@ -107,13 +118,18 @@ final readonly class AppKey
             : throw new UnreadableSubmissionException('It is from a later version of FormRelay.');
     }
 
+    private function jwk(): JWK
+    {
+        return $this->key->getValue();
+    }
+
     /**
      * Throws unless the block is of this kind and for this form, so one can't
      * pass for another.
      *
      * @return array<string, mixed>
      */
-    private static function unlock(string $block, JWK $key, string $type, string $form): array
+    private static function unlock(string $block, #[SensitiveParameter] JWK $key, string $type, string $form): array
     {
         $jwe = (new CompactSerializer)->unserialize($block);
         $header = $jwe->getSharedProtectedHeader();
@@ -124,13 +140,13 @@ final readonly class AppKey
             throw new InvalidArgumentException('This block is not for this form and this key.');
         }
 
-        $decrypter = new JWEDecrypter(new AlgorithmManager([new ECDHES, new A256GCM]));
+        $result = (new JWEDecrypter(new AlgorithmManager([new ECDHES, new A256GCM])))->decrypt($jwe, $key, 0);
 
-        if (! $decrypter->decryptUsingKey($jwe, $key, 0)) {
+        if (! $result->isDecrypted()) {
             throw new InvalidArgumentException('This key does not open the block.');
         }
 
-        return json_decode((string) $jwe->getPayload(), true, flags: JSON_THROW_ON_ERROR);
+        return json_decode((string) $result->getJwe()->getPayload(), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private static function fromJwk(#[SensitiveParameter] mixed $jwk): self

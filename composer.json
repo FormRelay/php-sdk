@@ -12,7 +12,7 @@
         "psr/http-client-implementation": "*",
         "psr/http-factory": "^1.0",
         "psr/http-factory-implementation": "*",
-        "web-token/jwt-library": "^4.0"
+        "web-token/jwt-library": "^4.3.1"
     },
     "require-dev": {
         "nyholm/psr7": "^1.8",

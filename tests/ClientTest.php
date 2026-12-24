@@ -33,6 +33,7 @@ it('sends each request to its endpoint', function (Closure $call, string $method
         ->and($response->getRequestUrl())->toBe("https://formrelay.app/api/v1/{$path}")
         ->and($options['normalized_headers']['authorization'])->toBe(['Authorization: Bearer secret-token'])
         ->and($options['normalized_headers']['accept'])->toBe(['Accept: application/json'])
+        ->and($options['normalized_headers']['content-type'] ?? null)->toBe($body === null ? null : ['Content-Type: application/json'])
         ->and(($options['body'] ?? '') === '' ? null : json_decode($options['body'], true))->toBe($body);
 })->with([
     'teams' => [fn (Client $api) => $api->teams(), 'GET', 'teams'],
@@ -49,6 +50,32 @@ it('sends each request to its endpoint', function (Closure $call, string $method
     'formKeys' => [fn (Client $api) => $api->formKeys(FORM, 'an-app'), 'GET', 'forms/' . FORM . '/keys?app=an-app'],
 ]);
 
+it('sends every filter, whatever PHP is set to', function () {
+    ini_set('arg_separator.output', '&amp;');
+    $response = answer(['data' => []]);
+    client($response)->submissions(FORM, ['page' => 2, 'per_page' => 50]);
+
+    expect($response->getRequestUrl())->toEndWith('?page=2&per_page=50');
+})->after(fn () => ini_restore('arg_separator.output'));
+
+it('says which notifications stopped', function () {
+    $answer = ['data' => ['id' => FORM], 'meta' => ['orphaned_destinations' => ['Sales']]];
+
+    expect(client(answer($answer))->replaceFields(FORM, []))->toBe($answer);
+});
+
+it('takes a token from a file, and never shows it', function () {
+    $response = answer(['data' => []]);
+    $client = new Client("secret-token\n", new Psr18Client(new MockHttpClient($response)));
+    $client->teams();
+
+    expect($response->getRequestOptions()['normalized_headers']['authorization'])->toBe(['Authorization: Bearer secret-token'])
+        ->and(print_r($client, true) . var_export($client, true))->not->toContain('secret-token')
+        ->and(fn () => new Client("secret\ntoken"))->toThrow(function (InvalidArgumentException $e) {
+            expect($e->getMessage())->not->toContain('secret');
+        });
+});
+
 it('says what the API refused', function () {
     $response = answer(['detail' => 'The name is required.', 'errors' => ['name' => ['The name is required.']]], 422);
 
@@ -64,8 +91,8 @@ it('fails on an answer that is not from the API', function (int $status) {
 })->with([200, 502])->throws(ApiException::class, 'FormRelay answered with HTTP');
 
 it('sends nothing for an ID that would reach another endpoint', function (string $id) {
-    $response = answer([]);
+    $http = new MockHttpClient;
 
-    expect(fn () => client($response)->form($id))->toThrow(InvalidArgumentException::class)
-        ->and($response->getInfo('url'))->toBeEmpty();
+    expect(fn () => (new Client('secret-token', new Psr18Client($http)))->form($id))->toThrow(InvalidArgumentException::class)
+        ->and($http->getRequestsCount())->toBe(0);
 })->with(['', '..', '../teams', FORM . "\n", FORM . '/keys']);

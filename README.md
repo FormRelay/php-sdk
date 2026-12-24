@@ -2,7 +2,7 @@
 
 Create and manage [FormRelay](https://formrelay.app) forms from your own app, read their submissions, and open encrypted ones.
 
-PHP 8.2 or later, with any PSR-18 HTTP client.
+PHP 8.2 or later, with any PSR-18 HTTP client. It finds yours by itself, or takes the one you give it: `new Client($token, new Http\Discovery\Psr18Client($yourClient))`.
 
 ```bash
 composer require formrelay/sdk
@@ -12,7 +12,7 @@ composer require symfony/http-client nyholm/psr7
 
 ## Forms
 
-Make a personal access token in FormRelay under Your account, AI & API. It reaches every team its user is in, so use an account that is only in the team your app needs.
+Make a personal access token in FormRelay under Your account, AI & API. It reaches every team its user is in, so use an account that is only in the team your app needs, and give the token only the scopes your app uses: `forms:read`, `forms:write`, `submissions:read`, `submissions:write` (mark as read or spam) and `submissions:delete`.
 
 ```php
 use FormRelay\Client;
@@ -29,7 +29,10 @@ $form = $formrelay->createForm($teamId, [
 ]);
 
 $formrelay->updateForm($form['id'], ['retention_days' => 30]);
-$formrelay->replaceFields($form['id'], $fields); // The whole list. The same one twice changes nothing.
+
+// The whole list. The same one twice changes nothing.
+$answer = $formrelay->replaceFields($form['id'], $fields);
+$answer['meta']['orphaned_destinations']; // Notifications that stopped, as a field they depend on is gone.
 ```
 
 Calling `createForm()` twice makes two forms, so store the ID. Answers are the arrays of the API, as [documented](https://formrelay.app/docs/api-manage-forms). When it refuses, you get an `ApiException` with the `status` and, for wrong values, the `errors` by key.
@@ -62,7 +65,7 @@ The submissions of an encrypted form have an `encrypted_payload` and no `data`. 
 
 ### Open them in the browser
 
-Best when people read the submissions in your admin: your server passes on what it can't read. Each browser has a key of its own, from [`@formrelay/core/encryption`](https://www.npmjs.com/package/@formrelay/core).
+Best when people read the submissions in your admin: your server only passes on locked data, so nothing readable ends up in its database, logs or backups. Each browser has a key of its own, from [`@formrelay/core/encryption`](https://www.npmjs.com/package/@formrelay/core). It does not protect against someone who takes over your server and changes the page itself.
 
 ```php
 return new JsonResponse([
@@ -81,18 +84,25 @@ vendor/bin/formrelay-key
 
 ```php
 use FormRelay\AppKey;
+use FormRelay\MissingKeyException;
+use FormRelay\UnreadableSubmissionException;
 
 $appKey = AppKey::fromString($_ENV['FORMRELAY_APP_KEY']);
 $keys = $formrelay->formKeys($formId, $appKey->id());
 
-foreach ($formrelay->submissions($formId)['data'] as $submission) {
-    $fields = $submission['encrypted_payload'] === null
-        ? [...$submission['data'] ?? [], ...$submission['additional_data'] ?? []]
-        : $appKey->open($submission, $keys);
+// One page. `meta.last_page` in the answer says how many there are.
+foreach ($formrelay->submissions($formId, ['page' => 1])['data'] as $submission) {
+    try {
+        $fields = $submission['encrypted_payload'] === null
+            ? [...$submission['data'] ?? [], ...$submission['additional_data'] ?? []]
+            : $appKey->open($submission, $keys);
+    } catch (MissingKeyException|UnreadableSubmissionException $e) {
+        // Skip this one, not the rest.
+    }
 }
 ```
 
-`open()` throws a `MissingKeyException` when the team did not give your app the key, and an `UnreadableSubmissionException` when the submission can't be opened. The fields are what the visitor sent and FormRelay could not check them, so validate and escape them like any other input.
+`open()` throws a `MissingKeyException` when the team did not give your app the key, and an `UnreadableSubmissionException` when the submission can't be opened. Always catch that one: anyone can send your form something that nobody can open. The fields are what the visitor sent and FormRelay could not check them, so validate and escape them like any other input.
 
 ## Development
 
