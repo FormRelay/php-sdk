@@ -37,7 +37,7 @@ final readonly class AppKey
 
     public static function generate(): self
     {
-        return new self(JWKFactory::createECKey('P-256'));
+        return new self((new JWKFactory)->ec('P-256'));
     }
 
     /**

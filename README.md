@@ -65,7 +65,7 @@ The submissions of an encrypted form have an `encrypted_payload` and no `data`. 
 
 ### Open them in the browser
 
-Best when people read the submissions in your admin: your server only passes on locked data, so nothing readable ends up in its database, logs or backups. Each browser has a key of its own, from [`@formrelay/core/encryption`](https://www.npmjs.com/package/@formrelay/core). It does not protect against someone who takes over your server and changes the page itself.
+Best when people read the submissions in your admin: your server only passes the encrypted submissions on, so they don't end up readable in its database, logs or backups. Each browser has a key of its own, from [`@formrelay/core/encryption`](https://www.npmjs.com/package/@formrelay/core). It does not protect against someone who takes over your server and changes the page itself.
 
 ```php
 return new JsonResponse([
