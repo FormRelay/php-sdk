@@ -79,7 +79,8 @@ final readonly class AppKey
 
     /**
      * The fields as the visitor sent them. FormRelay could not check them, so
-     * treat them as input from a stranger.
+     * treat them as input from a stranger. These are all fields, also when the
+     * form encrypts only some: nothing else in the submission is looked at.
      *
      * @param  array{form_id: string, encrypted_payload: string|null, ...}  $submission
      * @param  list<array{kid: string, wrapped_key: string, ...}>  $formKeys  From Client::formKeys(), with this key's ID.

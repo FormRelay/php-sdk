@@ -50,6 +50,12 @@ it('opens what the JavaScript package locked', function () {
         ->and(appKey()->id())->toBe(vectors()['app_key']['kid']);
 });
 
+it('takes nothing from what is next to the block', function () {
+    $submission = ['form_id' => vectors()['form'], 'data' => ['naam' => 'forged'], 'additional_data' => ['iban' => 'forged'], 'encrypted_payload' => vectors()['submission']];
+
+    expect(appKey()->open($submission, [vectors()['form_key_copy']]))->toBe(vectors()['fields']);
+});
+
 it('makes a key that survives being stored, and shows only its public half', function () {
     $key = AppKey::generate();
 
