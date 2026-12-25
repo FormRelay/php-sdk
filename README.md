@@ -56,16 +56,16 @@ Who may see which form is up to your app: the token reads them all. When a form 
 
 ## Encrypted forms
 
-The submissions of an encrypted form have an `encrypted_payload` and no `data`. FormRelay can't open them, and neither can the token. An app gets access of its own, from a member of the team.
+The submissions of an encrypted form have an `encrypted_payload` and no `data`. A form can also encrypt only some of its fields: then the others are in `data` as usual, `encrypted_fields` names the encrypted ones, and `encrypted_payload` holds all of them. FormRelay can't open it, and neither can the token. An app gets access of its own, from a member of the team.
 
 1. Create the form with `'is_active' => false`.
-2. In FormRelay, a member with access opens the form's setup and encrypts it.
+2. In FormRelay, a member with access opens the form's setup and encrypts it, or some of its fields.
 3. The same member connects your app under Settings, Encryption, and picks the form. That takes the app's public key.
 4. Switch it on: `$formrelay->updateForm($formId, ['is_active' => true])`.
 
 ### Open them in the browser
 
-Best when people read the submissions in your admin: your server only passes the encrypted submissions on, so they don't end up readable in its database, logs or backups. Each browser has a key of its own, from [`@formrelay/core/encryption`](https://www.npmjs.com/package/@formrelay/core). It does not protect against someone who takes over your server and changes the page itself.
+Best when people read the submissions in your admin: your server only passes the encrypted submissions on, so they don't end up readable in its database, logs or backups. With encryption for some fields that goes for those fields: the others come readable in `data`. Each browser has a key of its own, from [`@formrelay/core/encryption`](https://www.npmjs.com/package/@formrelay/core). It does not protect against someone who takes over your server and changes the page itself.
 
 ```php
 return new JsonResponse([
@@ -103,6 +103,12 @@ foreach ($formrelay->submissions($formId, ['page' => 1])['data'] as $submission)
 ```
 
 `open()` throws a `MissingKeyException` when the team did not give your app the key, and an `UnreadableSubmissionException` when the submission can't be opened. Always catch that one: anyone can send your form something that nobody can open. The fields are what the visitor sent and FormRelay could not check them, so validate and escape them like any other input.
+
+When the form encrypts only some fields, `open()` still returns all of them. It doesn't use the readable ones in `data`, which someone could have changed.
+
+### Encrypt one more field
+
+Once a member made the form encrypt some of its fields, your app can add to them, with `is_encrypted` on a field of `replaceFields()`. It can't take one out: only a member can, in FormRelay. A website with an `encryptionPin` lists the fields that it may send unencrypted, so take the field out of that list too.
 
 ## Development
 

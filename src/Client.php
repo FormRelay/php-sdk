@@ -23,9 +23,9 @@ use SensitiveParameterValue;
  * client's own exception when it can't be reached.
  *
  * @phpstan-type Team array{id: string, name: string}
- * @phpstan-type Field array{name: string, label: string, type: string, is_required?: bool, options?: list<string>, column_span?: int}
- * @phpstan-type Form array{id: string, team_id: string, name: string, is_active: bool, public_key: string, encryption: 'off'|'optional'|'required', fields: list<Field>, origins: list<string>, ...}
- * @phpstan-type Submission array{id: string, form_id: string, data: array<string, mixed>|null, additional_data: array<string, mixed>|null, encrypted_payload: string|null, is_read: bool, marked_as_spam: bool, created_at: string, updated_at: string}
+ * @phpstan-type Field array{name: string, label: string, type: string, is_required?: bool, is_encrypted?: bool, options?: list<string>, column_span?: int}
+ * @phpstan-type Form array{id: string, team_id: string, name: string, is_active: bool, public_key: string, encryption: 'off'|'optional'|'required'|'fields', fields: list<Field>, origins: list<string>, ...}
+ * @phpstan-type Submission array{id: string, form_id: string, data: array<string, mixed>|null, additional_data: array<string, mixed>|null, encrypted_payload: string|null, encrypted_fields: list<string>, is_read: bool, marked_as_spam: bool, created_at: string, updated_at: string}
  * @phpstan-type FormKey array{kid: string, wrapped_key: string, is_current: bool}
  * @phpstan-type Meta array{current_page: int, last_page: int, per_page: int, total: int, ...}
  */
